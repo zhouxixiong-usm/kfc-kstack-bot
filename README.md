@@ -30,6 +30,10 @@ adb/root ──► Frida ──► WebView 调试 socket ──► CDP
 - 本机安装 `adb`、Python 3.10+
 - KFC App 已登录并进入 K-Town
 
+> 2.1.38 的登录页默认只给手机号 + OTP，Google / 邮箱入口被服务端开关关掉了。
+> 不改 APK 打开它的方法（Zygisk + Xposed 模块）见 [docs/google-login.md](docs/google-login.md)，
+> 模块源码在 [login-hook/](login-hook/)。
+
 ## 安装
 
 ```bash
@@ -95,6 +99,9 @@ python3 -m venv .venv
 ├── bot_inpage.js     # 页面内自动落子逻辑（读状态 + 落点预测）
 ├── batch_runs.py     # N 连跑（达标→结算→Replay）
 ├── gacha_spin.py     # K-Gacha 自动抽券
+├── docs/
+│   └── google-login.md   # 打开 Google / 邮箱登录入口（不改 APK）
+├── login-hook/       # 对应的 Xposed 模块（com.kfchook）
 ├── requirements.txt
 └── .gitignore
 ```

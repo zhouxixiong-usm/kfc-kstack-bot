@@ -1,0 +1,16 @@
+!!brut.androlib.meta.MetaInfo
+apkFileName: kfchook.apk
+compressionType: false
+isFrameworkApk: false
+packageInfo: null
+sdkInfo:
+  minSdkVersion: '26'
+  targetSdkVersion: '36'
+usesFramework:
+  ids:
+  - 1
+  tag: null
+versionInfo:
+  versionCode: '1'
+  versionName: '1.0'
+version: 2.11.1
