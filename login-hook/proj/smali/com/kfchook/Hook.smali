@@ -13,7 +13,7 @@
 
 
 .method public handleLoadPackage(Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;)V
-    .locals 6
+    .locals 8
 
     :try_start_0
     iget-object v0, p1, Lde/robv/android/xposed/callbacks/XC_LoadPackage$LoadPackageParam;->packageName:Ljava/lang/String;
@@ -29,23 +29,23 @@
     return-void
 
     :cond_0
-    const/4 v0, 0x2
+    const/4 v4, 0x2
 
-    new-array v0, v0, [Ljava/lang/Object;
+    new-array v4, v4, [Ljava/lang/Object;
 
-    const/4 v1, 0x0
+    const/4 v5, 0x0
 
-    const-class v2, Landroid/content/Context;
+    const-class v6, Landroid/content/Context;
 
-    aput-object v2, v0, v1
+    aput-object v6, v4, v5
 
-    const/4 v1, 0x1
+    const/4 v5, 0x1
 
-    new-instance v2, Lcom/kfchook/Hook$1;
+    new-instance v6, Lcom/kfchook/Hook$1;
 
-    invoke-direct {v2}, Lcom/kfchook/Hook$1;-><init>()V
+    invoke-direct {v6}, Lcom/kfchook/Hook$1;-><init>()V
 
-    aput-object v2, v0, v1
+    aput-object v6, v4, v5
 
     const-string v1, "com.kfc.my.utills.Constants"
 
@@ -53,9 +53,31 @@
 
     const-string v3, "isQuickRegisterEnabled"
 
-    invoke-static {v1, v2, v3, v0}, Lde/robv/android/xposed/XposedHelpers;->findAndHookMethod(Ljava/lang/String;Ljava/lang/ClassLoader;Ljava/lang/String;[Ljava/lang/Object;)Lde/robv/android/xposed/XC_MethodHook$Unhook;
+    invoke-static {v1, v2, v3, v4}, Lde/robv/android/xposed/XposedHelpers;->findAndHookMethod(Ljava/lang/String;Ljava/lang/ClassLoader;Ljava/lang/String;[Ljava/lang/Object;)Lde/robv/android/xposed/XC_MethodHook$Unhook;
 
     const-string v1, "KFCHook: hooked isQuickRegisterEnabled"
+
+    invoke-static {v1}, Lde/robv/android/xposed/XposedBridge;->log(Ljava/lang/String;)V
+
+    const/4 v5, 0x1
+
+    new-array v4, v5, [Ljava/lang/Object;
+
+    const/4 v5, 0x0
+
+    new-instance v6, Lcom/kfchook/Hook$2;
+
+    invoke-direct {v6}, Lcom/kfchook/Hook$2;-><init>()V
+
+    aput-object v6, v4, v5
+
+    const-class v6, Landroid/app/Application;
+
+    const-string v7, "onCreate"
+
+    invoke-static {v6, v7, v4}, Lde/robv/android/xposed/XposedHelpers;->findAndHookMethod(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Object;)Lde/robv/android/xposed/XC_MethodHook$Unhook;
+
+    const-string v1, "KFCHook: hooked Application.onCreate"
 
     invoke-static {v1}, Lde/robv/android/xposed/XposedBridge;->log(Ljava/lang/String;)V
     :try_end_0
