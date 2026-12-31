@@ -16,6 +16,41 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kstack_bot as kb
 
+# 页面刷新后 window.__game 不存在时，沿 React Fiber 树找 Phaser 实例
+FIBER_SCAN_JS = """(function(){
+  var cv=document.querySelector('canvas');
+  var el=cv, fiberKey=null;
+  while(el && !fiberKey){
+    for(var k in el){ if(k.indexOf('__reactFiber')===0){ fiberKey=k; break; } }
+    el=el.parentElement;
+  }
+  if(!fiberKey) return 'no fiber';
+  var root=el[fiberKey];
+  while(root.return) root=root.return;
+  var found=null, nodes=0;
+  function isGame(o){ return o && typeof o==='object' && o.scene && o.scene.getScenes && o.config; }
+  function scanObj(o, depth){
+    if(found || !o || depth>3 || typeof o!=='object') return;
+    if(isGame(o)) { found=o; return; }
+    if(o.current) scanObj(o.current, depth+1);
+    if(o.memoizedState && typeof o.memoizedState==='object') scanObj(o.memoizedState, depth+1);
+  }
+  function walkFiber(f, depth){
+    if(found || !f || depth>80 || nodes>5000) return;
+    nodes++;
+    scanObj(f.memoizedProps, 0);
+    scanObj(f.stateNode, 0);
+    var h=f.memoizedState;
+    while(h && !found){ scanObj(h.memoizedState, 0); h=h.next; }
+    walkFiber(f.child, depth+1);
+    walkFiber(f.sibling, depth+1);
+  }
+  walkFiber(root, 0);
+  if(!found) return 'not found, scanned '+nodes;
+  window.__game=found;
+  return 'ok scenes='+JSON.stringify(found.scene.getScenes(true).map(function(s){return s.scene.key}));
+})()"""
+
 # K-Shop 体力档位：(场景字段名, K 币价格, 个数)
 ENERGY_SKUS = [
     ("_energyS", 300, 2),
@@ -37,7 +72,15 @@ class Loop:
         page = kb.find_page(port)
         assert page, "没找到 ktown 页面"
         self.cdp = kb.CDP(page["webSocketDebuggerUrl"])
+        self.ensure_game()
         assert kb.find_game_instance(self.cdp), "页面里没有 Phaser.Game"
+
+    def ensure_game(self):
+        """页面不暴露 window.__game 时，沿 React Fiber 树把 Phaser 实例找出来挂上。"""
+        if self.ev("typeof window.__game") == "object":
+            return
+        res = self.ev(FIBER_SCAN_JS)
+        print(f"  [__game] 页面没暴露实例，Fiber 扫描：{res}", flush=True)
 
     # ---------------------------------------------------------------- 基础
     def ev(self, expr):
@@ -78,6 +121,30 @@ class Loop:
           return 'clicked';
         })()""" % (scene_key, root, text))
 
+    def tap_text(self, scene_key, text):
+        """用 CDP 真实触摸点场景里写着 text 的对象（弹窗按钮用，emit 事件对它们无效）。"""
+        raw = self.ev("""JSON.stringify((function(){
+          var sc=window.__game.scene.getScene('%s');
+          if(!sc) return null;
+          var hit=null;
+          (function walk(l){ (l||[]).forEach(function(x){
+            if(!hit && x.text && String(x.text).indexOf('%s')>=0) hit=x;
+            if(!hit && x.list) walk(x.list);
+          });})(sc.children.list);
+          if(!hit) return null;
+          var m=hit.getWorldTransformMatrix();
+          var cv=window.__game.scale.canvas, r=cv.getBoundingClientRect(), cfg=window.__game.config;
+          return {px:r.left+m.tx*(r.width/cfg.width), py:r.top+m.ty*(r.height/cfg.height)};
+        })())""" % (scene_key, text))
+        d = json.loads(raw) if isinstance(raw, str) else raw
+        if not d:
+            return False
+        self.cdp.cmd("Input.dispatchTouchEvent",
+                     {"type": "touchStart", "touchPoints": [{"x": d["px"], "y": d["py"]}]})
+        time.sleep(0.15)
+        self.cdp.cmd("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+        return True
+
     def read_counters(self):
         return self.js("""
         JSON.stringify((function(){
@@ -103,6 +170,14 @@ class Loop:
                         "if(sc&&sc.handleBack){sc.handleBack();return 1;}return 0;})()")
                 time.sleep(1.2)
                 continue
+            if "TowerStackNoEnergyDialog" in act:
+                # 体力耗尽弹窗：回主街，体力交给后面的 K-Shop 环节买
+                self.tap_text("TowerStackNoEnergyDialog", "Back To Home")
+                time.sleep(1.5)
+            if "TowerStackExitDialog" in act:
+                # 中途退出确认：放弃本局回主街
+                self.tap_text("TowerStackExitDialog", "Leave Game")
+                time.sleep(1.5)
             if "TowerStackGameOverUI" in act:
                 # Results：先点 Replay 回到 TAP TO PLAY，再走退出箭头
                 self.tap(636, 2044)
@@ -417,8 +492,12 @@ def main():
             log.append({"cycle": cyc, "stage": "gacha", "rewards": rewards})
             lp.to_overworld()
 
-        # 3) 买体力
-        if lp.open_menu_item("K-Shop"):
+        # 3) 买体力：只在体力耗尽时才买
+        energy = lp.read_counters().get("_energyCounter", "")
+        cur = energy.split("/")[0]
+        if cur.isdigit() and int(cur) > 0:
+            print(f"  [买体力] 跳过（还有 {energy}）", flush=True)
+        elif lp.open_menu_item("K-Shop"):
             lp.wait_scene("KShopMain", 10)
             time.sleep(1)
             print(f"  [K-Shop] 档位：{lp.shop_skus()}", flush=True)
